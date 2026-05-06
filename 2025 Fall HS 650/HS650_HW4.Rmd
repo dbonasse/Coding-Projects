@@ -1,0 +1,211 @@
+---
+title: "HS650_HW4"
+output:
+  html_document:
+    df_print: paged
+---
+
+HW 4
+Fall 2025, DSPA (HS650)  
+Name: Dominic Bonasse  
+SID: ####-8820  
+UMich E-mail: dbonasse@umich.edu  
+
+I certify that the following paper represents my own independent work and
+conforms with the guidelines of academic honesty described in the UMich
+student handbook.
+
+```{r setup, include=FALSE} 
+knitr::opts_chunk$set(warning = FALSE, message = FALSE) 
+```
+
+```{r}
+# Libraries
+library(rvest)
+library(tm)
+library(SnowballC)
+library(plotly)
+library(wordcloud)
+library(e1071)
+library(MASS)
+library(caret)
+library(C50)
+library(rpart)
+```
+
+# 4.1 
+Use the SOCR 2011 US Job Satisfaction data where the last column (Description) contains free text describing each job type. Replace all underscores, _, in the job descriptions by a space and develop an R protocol to examine the job-stress level and hiring-potential using the job description (JD) text:
+
+```{r}
+jobs <- html_table(html_nodes(read_html("https://wiki.socr.umich.edu/index.php/SOCR_Data_2011_US_JobsRanking#2011_Ranking_of_the_200_most_common_Jobs_in_the_US"),"table")[[1]])
+head(jobs)
+```
+
+Remove the index (column 1), which contains the rank-ordering of the jobs
+
+```{r}
+jobs <- jobs[,!names(jobs)%in%c("Index")]
+head(jobs)
+```
+
+Convert the textual JD meta-data into a corpus object.
+
+```{r}
+jobCorpus <- VCorpus(VectorSource(jobs$Description))
+jobCorpus[[1]]$content
+```
+
+Triage some of the irrelevant punctuation and other symbols in the corpus document, change all text to lower case, etc.
+
+```{r}
+jobCorpus <- tm_map(jobCorpus, content_transformer(function(x) gsub("_", " ", x)))
+jobCorpus <- tm_map(jobCorpus, tolower)
+jobCorpus <- tm_map(jobCorpus, removeWords, stopwords("english"))
+jobCorpus <- tm_map(jobCorpus, stripWhitespace)
+jobCorpus <- tm_map(jobCorpus, removePunctuation)
+jobCorpus <- tm_map(jobCorpus, PlainTextDocument)
+jobCorpus <- tm_map(jobCorpus, stemDocument)
+jobCorpus[[1]]$content
+```
+
+Tokenize the job descriptions into words.
+
+```{r}
+dtm <- TermDocumentMatrix(jobCorpus)
+dtm$dimnames$Docs <- as.character(1:200)
+inspect(dtm)
+```
+
+Examine the distributions of Physical_Demand and Hiring_Potential.
+
+```{r}
+hist(jobs$Physical_Demand)
+hist(jobs$Hiring_Potential)
+```
+
+Split the data 90:10 training:testing (randomly).
+
+```{r}
+set.seed(42)
+allIds <- 1:nrow(jobs)
+trainIds <- sample(allIds, nrow(jobs)*0.9)
+testIds <- setdiff(allIds, trainIds)
+train <- jobs[trainIds,]
+test <- jobs[testIds,]
+```
+
+Binarize the Job Physical Demand into two categories (low/high stress levels, <20 lbs vs. 20 lbs), both training and testing data.
+
+```{r}
+train$Physical_Demand_Binarized <- ifelse(train$Physical_Demand<20, "Low", "High")
+test$Physical_Demand_Binarized <- ifelse(test$Physical_Demand<20, "Low", "High")
+```
+
+Generate a word cloud to visualize the job descriptions (training data).
+
+```{r}
+corpusTrain <- jobCorpus[trainIds]
+wordcloud(corpusTrain)
+```
+
+Graphically visualize the difference between low and high physical-demand categories.
+
+```{r}
+plot_ly(x=~train[train$Physical_Demand_Binarized=="Low",]$Physical_Demand, type="histogram", name="Low") %>%
+  add_trace(x=~train[train$Physical_Demand_Binarized=="High",]$Physical_Demand, type="histogram", name="High") %>%
+  layout(title="Low vs High Physical Demand Jobs", 
+         legend=list(orientation="h"), 
+         xaxis=list(title="Physical Demand"),
+         yaxis=list(title="Frequency"))
+```
+
+Transform the word count features into categorical data.
+
+```{r}
+convertCounts <- function(wordFreq) {
+  wordFreq <- ifelse(wordFreq > 0, 1, 0)
+  wordFreq <- factor(wordFreq, levels = c(0, 1), labels = c("No", "Yes"))
+  return(wordFreq)
+}
+dtmCategorical <- apply(dtm, MARGIN = 2, convertCounts)
+dtmCategorical[1:10,1:10]
+```
+
+Ignore low frequency words and report the sparsity of your categorical data matrix.
+
+```{r}
+dict <- as.character(findFreqTerms(dtm, 5))
+dtmHF <- DocumentTermMatrix(jobCorpus, list(dictionary=dict))
+dtmHFBin <- apply(dtmHF, MARGIN = 2, convertCounts)
+dtmMat <- as.matrix(dtmHF)
+numZero <- sum(dtmMat == 0)
+totElts <- length(dtmMat)
+sparsity <- numZero / totElts
+print(paste("Sparsity:", round(sparsity * 100, 2), "%"))
+```
+
+Analytics based on document term matrices of the JDs:
+
+Apply the Naïve Bayes classifier on the high frequency terms to predict the job physical-demand (low/high).
+
+```{r}
+dtmTrain <- dtmMat[trainIds,]
+dtmTest <- dtmMat[testIds,]
+
+trainLabels <- as.factor(train$Physical_Demand_Binarized)
+testLabels <- as.factor(test$Physical_Demand_Binarized)
+
+nbModel <- naiveBayes(dtmTrain, trainLabels, laplace = 1)
+nb_pred <- predict(nbModel, dtmTest)
+nb_results <- confusionMatrix(nb_pred, testLabels, positive = "High")
+
+print(nb_results$overall['Accuracy'])
+print(nb_results$byClass[c('Sensitivity', 'Specificity')])
+```
+
+Fit an LDA prediction model for job physical-demand and compare to the Naïve Bayes classifier, report the error rates, specificity, and sensitivity (on testing data).
+
+```{r}
+lda_model <- lda(dtmTrain, grouping=trainLabels)
+lda_pred <- predict(lda_model, dtmTest)$class
+
+lda_results <- confusionMatrix(lda_pred, testLabels, positive = "High")
+print(lda_results$overall['Accuracy'])
+print(lda_results$byClass[c('Sensitivity', 'Specificity')])
+```
+
+Use C5.0 and rpart to train a decision tree and compare their physical-demand predictions to their Naïve Bayes counterparts (report results on testing data).
+
+```{r}
+c50_model <- C5.0(dtmTrain, trainLabels)
+c50_pred <- predict(c50_model, dtmTest)
+c50_results <- confusionMatrix(c50_pred, testLabels, positive = "High")
+
+rpart_model <- rpart(trainLabels ~ ., data = data.frame(dtmTrain, trainLabels))
+rpart_pred <- predict(rpart_model, data.frame(dtmTest), type = "class")
+rpart_results <- confusionMatrix(rpart_pred, testLabels, positive = "High")
+
+print(c50_results$overall['Accuracy'])
+print(c50_results$byClass[c('Sensitivity', 'Specificity')])
+print(rpart_results$overall['Accuracy'])
+print(rpart_results$byClass[c('Sensitivity', 'Specificity')])
+```
+
+Fit a multivariate linear model to predict Overall job ranking (smaller is better). Generate some informative pairs plots.
+
+```{r}
+lm_model <- lm(jobs$Overall_Score ~ ., data = jobs[,!(names(jobs)%in%c("Job_Title","Overall_Score","Description"))])
+pairs(jobs[, c("Overall_Score", "Physical_Demand", "Hiring_Potential")])
+```
+
+Use backward step-wise feature selection to simplify the model, report the AIC.
+
+```{r}
+step_model <- stepAIC(lm_model, direction = "backward")
+summary(step_model)
+print(AIC(step_model))
+```
+
+Would these models of physical demand improve if we add to the derived JD text predictors some of the numerical covariates (e.g., *Average_Income*)?
+
+Adding numerical covariates to the predictors can improve our models since they provide additional, complementary information. This helps the models capture patterns that text alone might miss, leading to better prediction accuracy.

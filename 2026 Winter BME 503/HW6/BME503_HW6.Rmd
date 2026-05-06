@@ -1,0 +1,161 @@
+---
+title: "BME 503 HW 6"
+author: "Dominic Bonasse"
+date: "2026-04-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message=FALSE)
+```
+
+### 1) (data file: piano.txt) This study looked at spatial-temporal reasoning (after treatment minus before-treatment) in 34 children who took piano lessons, singing lessons, computer training or received no extra lessons.
+
+```{r}
+piano <- read.table('piano.txt', header=TRUE)
+```
+
+#### a) Make a table giving the sample size, mean, standard deviation and standard error for each group.
+
+```{r}
+piano.df <- data.frame(
+  n=numeric(),
+  mean=numeric(),
+  sd=numeric(),
+  se=numeric()
+)
+
+for(g in unique(piano$lessons)){
+  scores = piano$score[piano$lesson==g]
+  row = data.frame(n=length(scores), 
+                    mean=mean(scores), 
+                    sd=sd(scores), 
+                    se=sd(scores)/length(scores))
+  piano.df <- rbind(piano.df, row)
+}
+
+rownames(piano.df) <- c(unique(piano$lessons))
+print(piano.df)
+```
+
+#### b) Analyze the data using ANOVA. State your null and alternative hypotheses, the test statistic, degrees of freedom, the P-value and your conclusions.
+
+H0: All population means are equal
+
+Ha: Not all population means are equal
+
+```{r}
+summary(aov(score~as.factor(groupnum), data=piano))
+```
+Our test statistic is 9.239, the degrees of freedom are 3 between and 74 within, and the P-value is 2.9e-5. Since the P-value is well below 0.05, we reject the null hypothesis and conclude that not all population means are equal. This agrees with the results we found in 1a.
+
+### 2) (data file: toothgrowth.txt) In a groundbreaking study, researchers looked at the dose-response effects of either orange juice or pure vitamin C on tooth growth in guinea pigs. This is a balanced data set with three doses of each of the two treatments, and 10 animals in each group.
+
+```{r}
+tooth <- read.table('toothgrowth.txt', header=TRUE)
+```
+
+#### a) Make a table of the means for each group and calculate the marginal means.
+
+```{r}
+tooth.means <- data.frame(
+  len = c(mean(tooth$len[tooth$supp=='VC']), mean(tooth$len[tooth$supp=='OJ'])),
+  dose = c(mean(tooth$dose[tooth$supp=='VC']), mean(tooth$dose[tooth$supp=='OJ'])),
+  row.names = c('VC', 'OJ')
+)
+tooth.means
+```
+
+```{r}
+cat('Marginal means for supplement:\n', rowMeans(tooth.means))
+cat('\nMarginal means for dose:\n', colMeans(tooth.means))
+```
+
+#### b) Construct a plot of tooth mean length vs. dose for each supplement type. Put both lines on the same plot.
+
+```{r}
+interaction.plot(x.factor=tooth$dose,
+                 trace.factor=tooth$supp,
+                 response=tooth$len,
+                 fun=mean,
+                 type='b',
+                 xlab='dose',
+                 ylab='mean tooth length',
+                 trace.label='supplement')
+```
+
+#### c) Perform one-way ANOVA for both supplement and dose and summarize your results.
+
+```{r}
+summary(aov(len ~ as.factor(supp), data=tooth))
+```
+
+With a p-value of 0.0604, we fail to reject the null hypothesis. There is no significant difference in tooth growth between the supplements when dose is accounted for.
+
+#### d) Perform two-way ANOVA. Check assumptions of the model to make sure they are satisfied. Summarize your results using numerical and graphical methods.
+
+```{r}
+tooth.2way <- aov(len ~ supp*as.factor(dose), data=tooth)
+summary(tooth.2way)
+plot(tooth.2way, which=1)
+plot(tooth.2way, which=2)
+```
+
+The Q-Q plot shows residuals following the diagonal line, indicating normality, and the residuals vs fitted plot shows a relatively even spread across groups, indicating homogeneic variance. This means the assumptions for two-way ANOVA are satisfied.
+
+Test stat for supplement is 15.57, with p-value of 0.000231, indicating significance. Test stat for dose is 92, with p-value of 2e-16, indicating significance. Interaction between supplement and dose has a test stat of 4.1 and p-value of 0.0219, indicating significance.  This suggests that both supplement and dose affect growth, and the effect of dose is dependent on the type of supplement.
+
+### 3) (data file: ironcontent.txt) Iron deficiency is common in the developing world. Traditionally, iron cooking pots were used, but these have been replaced with aluminum pots that are lighter and cheaper. A study was conducted in Ethiopia to determine there was a difference in iron content for foods cooked in iron, aluminum or clay pots. They also controlled for the cuisine type by using a meat dish (yesiga wet’), one with legumes (shiro wet’) and a vegetable dish (ye-atkilt alluch’a). The iron content was measured as quantified as the milligrams of iron per 100 g of cooked food.
+
+```{r}
+iron <- read.table('ironcontent.txt', header=TRUE)
+```
+
+#### a) Make a table giving the sample size, mean and standard deviation for each type of pot and cuisine type.
+
+```{r}
+iron.stats <- aggregate(iron~type+food, data=iron, function(x){
+  c(n=length(x),
+    mean=mean(x),
+    sd=sd(x),
+    se=sd(x)/sqrt(length(x)))
+})
+
+print(iron.stats)
+```
+
+#### b) Plot the Iron mean vs cousine for each pot type (Include all in the same plot) .Give a short summary of how iron content in foods depends upon the cooking pots.
+
+```{r}
+interaction.plot(x.factor=iron$food,
+                 trace.factor=iron$type,
+                 response=iron$iron,
+                 type='b',
+                 xlab='food',
+                 ylab='mean iron content',
+                 trace.label='pot type')
+```
+
+Iron content is higher in foods cooked in iron pots compared to aluminum and clay, across all food types. This effect is larger for meats than legumes or vegetables, suggesting that the increase in iron content provided by an iron pot depends on the food type.
+
+#### c) Run ANOVA, give your hypotheses, and state conclusions regarding main effects and potential interactions with a significance of 0.05.
+
+H0: There is no difference in iron content between pot types. There is no difference in iron content between food types. The effect of the pot type does not depend on the food type.
+
+Ha: There is a difference in iron content between pot or food types, or the effect of the pot type depends on the food type.
+
+```{r}
+summary(aov(iron~as.factor(type)*as.factor(food), data=iron))
+```
+
+Pot type: p-value of 8.5e-13, so we reject the null hypothesis and conclude that pot type affects iron content.
+
+Food type: p-value of 3.7e-8, so we reject the null hypothesis and conclude that food type affects iron content.
+
+Pot and food together: p-value of 0.00425, which is less than 0.05, so we reject the null hypothesis and conclude that the effect of pot type on iron content is dependent on food type.
+
+### 4) Please complete the final examination evaluation. You will receive one additional point for completing it. Please have your submission complete screenshot provided in the homework submission.
+
+```{r, echo=FALSE}
+knitr::include_graphics("CourseEval.png")
+```

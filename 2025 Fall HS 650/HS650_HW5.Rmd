@@ -1,0 +1,169 @@
+---
+title: "HS650_HW5"
+output:
+  html_document:
+    df_print: paged
+---
+
+HW 4
+Fall 2025, DSPA (HS650)  
+Name: Dominic Bonasse  
+SID: ####-8820  
+UMich E-mail: dbonasse@umich.edu  
+
+I certify that the following paper represents my own independent work and
+conforms with the guidelines of academic honesty described in the UMich
+student handbook.
+
+```{r setup, include=FALSE} 
+knitr::opts_chunk$set(warning = FALSE, message = FALSE) 
+```
+
+```{r}
+# libraries
+library(ggplot2)
+library(neuralnet)
+library(factoextra)
+library(cluster)
+library(mclust)
+library(ClusterR)
+```
+
+# 5.1 Learning the Power Law
+```{r}
+# for 0.5 <= lambda <= 3
+powerNet <- function(lambda, X){
+  
+  # generate training and testing data from given X
+  samp <- sample(c(TRUE,FALSE), length(X), replace=TRUE, prob=c(0.7,0.3))
+  train <- X[samp]
+  test <- X[!samp]
+  
+  # solve equation y=X^lambda with given X and lambda for train and test data
+  traindf <- data.frame(X=train, model=train**lambda)
+  testdf <- data.frame(X=test, model=test**lambda)
+  
+  # train neural net and predict on test data
+  netPower <- neuralnet(model~X, traindf, hidden=10, threshold=0.1)
+  pred <- predict(netPower, testdf)
+  
+  # data frame for plotting
+  df <- data.frame(test, pred, model=testdf$model)
+
+  # plot model vs predicted
+  p <- ggplot() +
+    geom_smooth(data=df, aes(x=test, y=model, color="blue")) +
+    geom_point(data=df, aes(x=test, y=pred, color="orange")) +
+    labs(title=paste("lambda:",lambda), x="x", y="y")
+  
+  # output accuracy
+  accuracy <- (100*(1-sqrt(mean((df$pred-df$model)**2))/mean(abs(df$model))))
+  print(paste("Accuracy from RMSE:", accuracy))
+  p
+}
+```
+
+```{r}
+X = abs(runif(1000, 0, 5))
+powerNet(0.5, X)
+```
+```{r}
+powerNet(1.5,X)
+```
+```{r}
+powerNet(3,X)
+```
+
+# 5.2
+```{r}
+autismFull <- read.csv("ABIDE_Aggregated_Data.csv")
+
+demographics <- c("researchGroup","subjectSex","Dx_Category","subjectAge","handedness","iq")
+autism <- autismFull[append(demographics, colnames(autismFull[,40:2145]))]
+
+# drop entirely na columns
+autism <- autism[,colSums(!is.na(autism))>0]
+
+# drop rows with at least one na
+autism <- na.omit(autism)
+
+# handedness column is very incomplete, drop rows without data or with value -9999
+autism <- autism[!(autism$handedness==-9999 | autism$handedness==""),]
+
+autism$handedness[autism$handedness==-9999] <- ""
+# change Mixed handedness to Ambi
+autism$handedness[autism$handedness=="Mixed"] <- "Ambi"
+
+# determine non-numeric columns and drop researchGroup, Dx_Category
+autismNumeric <- autism[!names(autism)%in%c("researchGroup","Dx_Category")]
+nonNumericCols <- names(autismNumeric)[!sapply(autismNumeric,is.numeric)]
+
+# scale numeric cols
+autismNumeric[!names(autismNumeric)%in%nonNumericCols] <- data.frame(scale(autismNumeric[!names(autismNumeric)%in%nonNumericCols]))
+
+# enumerate non-numeric cols
+for(col in nonNumericCols){
+  autismNumeric[[col]] <- as.integer(as.factor(autism[[col]]))
+}
+
+head(autismNumeric)
+```
+
+```{r}
+ggplot() + geom_point(data=autismNumeric, aes(x=L_superior_frontal_gyrus, y=L_superior_parietal_gyrus))
+```
+
+```{r}
+# find best k
+set.seed(42)
+fviz_nbclust(autismNumeric, kmeans, method = "silhouette")  # visualize best k
+```
+
+```{r}
+# using best k, evaluate performance with silhouette and bar plots
+k <- 2
+km <- kmeans(autismNumeric, centers = k, nstart = 25)
+fviz_cluster(km, autismNumeric, geom = "point", ellipse.type = "norm", main = "K-means Clusters")
+fviz_silhouette(silhouette(km$cluster, dist(autismNumeric)))
+```
+
+```{r}
+barplot(table(km$cluster), main = "Cluster Sizes", ylab = "Count")
+```
+There seems to be quite a bit of overlap between the two clusters, and cluster 1 is noticeably larger than cluster 2.
+
+```{r}
+# tune and plot with kmeans++
+# i did k=3 because cluster 1 is 1 point for some reason
+km_pp <- KMeans_rcpp(autismNumeric, clusters = 3, initializer = "kmeans++")
+fviz_cluster(list(data = autismNumeric, cluster = km_pp$clusters), geom = "point", main = "k-means++ Result")
+fviz_silhouette(silhouette(km_pp$clusters, dist(autismNumeric)))
+```
+There is much less overlap between the clusters using kmeans++ and the silhouette remains largely the same.
+
+```{r}
+# hierarchical clustering
+hc <- hclust(dist(autismNumeric), method = "ward.D2")
+plot(hc, main = "Hierarchical Dendrogram")
+hc_clusters <- cutree(hc, k = k)
+fviz_silhouette(silhouette(hc_clusters, dist(autismNumeric)))
+```
+Silhouette plot appears identical to the kmeans and kmeans++ ones.
+
+```{r}
+# gmm
+gm <- Mclust(autismNumeric)
+summary(gm)
+fviz_mclust(gm, "BIC")              # BIC plot
+fviz_mclust(gm, "classification")   # Cluster classification plot
+cat("Best model:", gm$modelName, "with", gm$G, "clusters\n")
+```
+Interestingly, GMM found the optimal number of clusters to be 3 as opposed to 2 from kmeans. These clusters also appear quite different, with very little overlap between them.
+
+```{r}
+# most important features
+clust_means <- aggregate(autism, by = list(km$cluster), mean)
+feature_importance <- apply(clust_means[,-1], 2, sd)
+print(sort(feature_importance, decreasing = TRUE)[1:10])
+```
+The cerebellum appears to be very important for differentiating autism from control data. According to the NIH, "The cerebellum is the brain structure most constantly found abnormal in ASD" (https://pmc.ncbi.nlm.nih.gov/articles/PMC8998980/), so this is quite accurate.

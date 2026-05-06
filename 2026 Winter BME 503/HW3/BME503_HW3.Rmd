@@ -1,0 +1,160 @@
+---
+title: "BME 503 HW 3"
+author: "Dominic Bonasse"
+date: "2026-03-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message=FALSE)
+```
+
+```{r}
+library(plotly)
+library(pwr)
+```
+
+
+### 1. You made a series of measurements on two different cell types to estimate the size of the nucleus in μm. Assume the diameter is Normally distributed for each cell type. The table summarizes your data set.
+
+Cell Type | Sample Size | Mean Diameter | Assumed σ
+
+U2OS      | 25          | 0.76          | 0.22
+
+MCF-7     | 42          | 1.02          | 0.35
+
+#### a. Find the 95% confidence interval for the mean nuclear diameter of U2OS cells.
+
+confidence interval C = x_bar +- m
+margin of error m = z_star * sigma / sqrt(n)
+
+```{r}
+# margin of error
+1.96*0.22/sqrt(25)
+```
+0.76 +- 0.086
+
+#### b. How large a sample would you need for a margin of error for the mean nuclear diameter in U2OS cells to be 0.035 μm for the 95% CI?
+
+sample size n = (z_star * sigma / m)^2
+
+```{r}
+# sample size
+ceiling((1.96*0.22/0.035)**2)
+```
+
+#### c. For the MCF-7 cells, find a 95% CI for mean nuclear diameter.
+
+```{r}
+# margin of error
+1.96*0.35/sqrt(42)
+```
+1.02 +- 0.106
+
+#### d. How large a sample is necessary to have a margin of error of 0.20 μm for MCF-7 cells?
+
+```{r}
+# sample size
+ceiling((1.96*0.35/0.2)**2)
+```
+
+#### e. Suppose you want to distinguish which kind of cells you have based on their size, with 95% confidence. You can do this if the 95% CI’s do not overlap. What is the minimum matched sample size (i.e. same sample size for both cell type) that would allow for this, for the sample means and population standard deviations for each cell given in the table?
+
+U2OS CI upper bound < MCF-7 CI lower bound
+
+0.76 + 1.96\*0.22/sqrt(n) < 1.02 - 1.96\*0.35/sqrt(n)
+
+1.96(0.22+0.35)/sqrt(n) < 1.02-0.76
+
+sqrt(n) > 1.96(0.22+0.35)/(1.02-0.76)
+
+n > (1.96(0.22+0.35)/(1.02-0.76))^2
+
+```{r}
+ceiling((1.96*(0.22+0.35)/(1.02-0.76))**2)
+```
+
+### 2. You would like to prove an alternative hypothesis that is specifically μ > 0, using α = 0.01. Assume σ = 11 for the population.
+
+#### a. Give H0.
+
+The true mean μ is not greater than 0.
+
+#### b. Suppose that 𝑥̅ = −5 and n = 10. Calculate the test statistic and p-value.
+
+z = (x_bar - mu_0) / (sigma / sqrt(n))
+
+```{r}
+# test statistic
+z <- c((-5-0)/(11/sqrt(10)))
+
+# p-value
+p <- pnorm(-z)
+
+cat("z-score:", z, "\np-value:", p)
+```
+
+#### c. Repeat the test statistic and p-value calculations for the same sample mean, but with n = 20, 30, 40, and 50.
+
+```{r}
+n <- c(10,20,30,40,50)
+
+for(i in c(2,3,4,5)){
+  # test statistic
+  z <- append(z, (-5-0)/(11 /sqrt(n[i])))
+  
+  # p-value
+  p <- append(p, pnorm(-z[i]))
+
+  cat("n =", n[i], "\nz-score:", z[i], "\np-value:", p[i], "\n\n")
+}
+```
+
+#### d. Plot the values of the test statistic and p-value versus the sample size. Describe what each plot demonstrates about the effect of sample size on significance testing. What can you conclude regarding your hypotheses, given α, across these sample sizes?
+
+```{r}
+plot_ly(x=~n, y=~z, type='scatter', mode='lines') %>% 
+  layout(title='z-score vs n')
+```
+
+As n increases, the denominator shrinks, so the z-score's absolute value increases (becoming more negative).
+
+```{r}
+plot_ly(x=~n, y=~p, type='scatter', mode='lines') %>% 
+  layout(title='p-value vs n')
+```
+
+As n increases, the p-value also increases, becoming close to 1.
+
+As n increases, the test statistic becomes increasingly negative and the p-value becomes larger. This indicates that increasing the sample size strengthens the evidence against the alternative hypothesis (μ>0), meaning we fail to reject the null hypothesis.
+
+### 3. To test the accuracy of a lab scale, a standard weight of 10 g is repeatedly weighed. Assume the scale sample readings are Normally distributed with unknown mean (expected mean if the scale works properly is 10 g). The standard deviation for the readings is 0.4 mg.
+
+#### a. The weight is measured 6 times. The sample mean is 10.0045 g. Give a 99% confidence interval for the mean of repeated measurements of the weight.
+
+n=6, x_bar=10.0045, mu=10, sigma=0.0004, z_star=2.575
+
+```{r}
+# margin of error
+2.575 * 0.0004 / sqrt(6)
+```
+
+10.0045 +- 0.00042
+
+#### b. How many measurements would need to be made in order to get a margin of error of 0.25 mg with 99% confidence?
+
+```{r}
+ceiling((2.575*0.0004/0.00025)**2)
+```
+
+#### c. What is the power to detect a systematic weight error of 0.25 mg with 7 measurements and α = 0.01?
+
+z_alpha = 2.326
+
+d = 0.00025/0.0004
+
+```{r}
+pwr.norm.test(d=0.00025/0.0004, n=7, sig.level=0.01, alternative='greater')
+```
+
+power is about 0.25

@@ -1,0 +1,112 @@
+---
+title: "BME 503 Project 2"
+author: "Dominic Bonasse, Keturah Pustay"
+date: "2026-04-27"
+output: html_document
+---
+
+I have neither given nor received unauthorized aid on this examination, nor have I concealed any violations of the Honor Code.
+
+Dominic Bonasse
+
+Keturah Pustay
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message=FALSE)
+```
+
+```{r}
+dd <- read.csv("diabetes_dat.csv", header=TRUE)
+```
+
+### 1. Using Diabetes Rate as the response variable, determine the minimum linear model of explanatory variables (multiple regression) using all of the non-categorical variables (but not using the categorical variables). Before doing so, please explore the data to make sure that the data are not anomalous. Examine the residuals of the linear model (plot residuals, qqplot, ks.test if you like). Give the final model and give an interpretation of the important variables.
+
+```{r}
+dd.lm <- lm(data=dd, PDIAB ~ POBAD+RECFAC+P65+P18+INC+POVR)
+plot(residuals(dd.lm))
+
+qqnorm(residuals(dd.lm))
+qqline(residuals(dd.lm))
+
+summary(dd.lm)
+```
+
+Residuals look normal. Q-Q plot seems to have heavy tails, indicating more extreme values than would be expected from a normal distribution. From our summary, we see that the obesity rate and the percentage of people above the age of 65 and below the age of 18 are strong factors for the diabetes rate.
+
+### 2. Ignoring the other explanatory variables, determine if Diabetes Rate varies by metropolitan classification (METRO). 
+
+#### a. Do this using a t-test. State the hypotheses and conclusion.
+
+H0: There is no variation in diabetes rate by metropolitan classification.
+
+Ha: There is variation in diabetes rate by metropolitan classification.
+
+```{r}
+t.test(PDIAB ~ METRO, data=dd)
+```
+
+With alpha=0.05, since we have a p-value=0.00050, we reject the null hypothesis and accept the alternative hypothesis that there is variation in diabetes rate by metropolitan classification.
+
+#### b. Conduct a one-way ANOVA examining Diabetes Rate by METRO as the factor. Compare to part a.
+
+```{r}
+dd$METRO <- as.factor(dd$METRO)
+summary(aov(PDIAB ~ METRO, data=dd))
+```
+
+With alpha=0.05, since we have a p-value=0.00057, we reject the null hypothesis and accept the alternative hypothesis that there is variation in diabetes rate by metropolitan classification. This agrees with our conclusion from part a that uses a t-test, although our p-value is somewhat higher from one-way ANOVA compared to the t-test.
+
+### 3. In Q1, you likely found that obesity rate was a strong factor in the diabetes rate. We will look at this a different way. Create a new categorical variables to describe each county as high, medium or low rates of obesity: DegOB = 0 for POBAD ≤ 30; 1 for 30 < POBAD ≤ 33; 2 for 33 < POBAD. Use a one-way ANOVA to examine Diabetes Rate using DegOB as a factor. State your null and alternative hypotheses, report the test statistic, p-value, and conclusion. Be sure to use as.factor(DegOB) so that degOB is interpreted as a categorical variable.
+
+H0: There is no variation in diabetes rate by degree of obesity.
+
+Ha: There is variation in diabetes rate by degree of obesity.
+
+```{r}
+dd$DegOB <- ifelse(dd$POBAD <= 30, 0,
+            ifelse(dd$POBAD <= 33, 1,
+                                   2))
+dd$DegOB <- as.factor(dd$DegOB)
+
+summary(aov(PDIAB ~ DegOB, data=dd))
+```
+
+The critical F value for a numerator of 2 and denominator of 80 is 3.11, and our test statistic is 5, indicating that we should reject the null hypothesis. With alpha=0.05, since our p-value is 0.0090, we reject the null hypothesis and accept the alternative hypothesis that there is variation in diabetes rate by degree of obesity.
+
+### 4. You are curious if metropolitan areas (METRO=1) have a different relationship between obesity and diabetes than non-metropolitan areas. Conduct an analysis to examine if there is an interaction between degree of obesity in county data and METRO. Use graphical and numerical methods to support your conclusion.
+
+```{r}
+# Two-way ANOVA
+summary(aov(PDIAB ~ DegOB * METRO, data=dd))
+
+# Interaction plot
+interaction.plot(x.factor=dd$DegOB, trace.factor=dd$METRO, response=dd$PDIAB, fun=mean, xlab="Degree of obesity", ylab="Mean diabetes rate", trace.label="Metropolitan status")
+```
+
+With alpha=0.05, diabetes rate seems to vary with degree of obesity, with p-value=0.0038 and with metropolitan status, with p-value=0.00011. The interaction plot indicates that degree of obesity and metropolitan status may interact, because they are not exactly parallel; however the p-value=0.36 indicates that this interaction is non-significant.
+
+### 5. We have assessed whether METRO (urban vs. rural) and obesity rates are important for diabetes rate, but now want to assess whether METRO and obesity rate are related to each other. We’ll do this two ways: 
+
+#### a. Use an appropriate test to evaluate if METRO has an influence on mean value of POBAD. State the hypotheses and conclusion.
+
+H0: There is no difference in mean value of POBAD based on the value of METRO.
+
+Ha: There is a difference in the mean value of POBAD based on the value of METRO.
+
+```{r}
+t.test(POBAD ~ METRO, data=dd)
+```
+
+With alpha=0.05, since our p-vaue is 0.78, we fail to reject the null hypothesis that metropolitan status has no effect on mean obesity rate.
+
+#### b. Use an appropriate test degOB and METRO (both categorical) are independent. State the hypotheses and conclusion.
+
+H0: DegOB and METRO are independent.
+
+Ha: DegOB and METRO are not independent.
+
+```{r}
+chisq.test(table(dd$DegOB, dd$METRO))
+```
+
+With alpha=0.05, with p-vaue=0.62, we fail to reject the null hypothesis that DegOB and METRO are independent.

@@ -1,0 +1,110 @@
+---
+title: "BME503_HW1"
+author: "Dominic Bonasse"
+date: "27 Jan. 2026"
+output:
+  html_document:
+    df_print: paged
+---
+
+BME 503 HW 1
+Dominic Bonasse
+
+```{r setup, include=FALSE} 
+knitr::opts_chunk$set(warning = FALSE, message = FALSE) 
+options(digits=3)
+```
+
+```{r}
+# libraries
+library(plotly)
+```
+
+### 1. The data file gives populations (in thousands of people) and park and open space area (in acres) for several US cities with high population densities plus Ann Arbor. This question will help you learn to load, manipulate, and graph data in R.
+
+#### a. Make a bar graph for population. Describe what you see in the graph.
+
+```{r}
+parkspace <- read.csv("parkspace.txt", sep="\t")
+plot_ly(x=parkspace$City, y=parkspace$Population, type="bar") %>%
+  layout(title="Population (thousands of residents) per city")
+```
+
+It looks like NY, LA, and Chicago each have the highest populations by far, with ~8000, ~3700, and ~2900, respectively. This is measured in thousands, i.e. NY has a population of 8 million.
+
+#### b. For each city, divide the open space by population. This gives a rate: acres of open space per thousand residents.
+
+```{r}
+rates.parkspace <- data.frame("City" = parkspace$City, "Acres per thousand residents" = parkspace$OpenSpace / parkspace$Population)
+rates.parkspace
+```
+
+
+#### c. Make a bar graph of the rates.
+
+```{r}
+plot_ly(x=rates.parkspace$City, y=rates.parkspace$Acres.per.thousand.residents, type="bar") %>% 
+  layout(title="Open space (acres per thousand residents) by city")
+```
+
+
+#### d. Create a box plot of the rates. How many cities are outliers, by the 1.5xIQR definition? What is the
+median Rate?
+
+```{r}
+plot_ly(y=rates.parkspace$Acres.per.thousand.residents, type="box") %>%
+  layout(title="Open space (acres per thousand residents)")
+```
+
+The 1.5xIQR rule defines outliers as occurring above Q3+ 1.5xIQR or below Q1 - 1.5xIQR.
+
+Q1 is approximately 8.8 and Q3 is approximately 6.2. This means IQR is 8.8 - 6.2 = 2.6. Multiplying this by 1.5 gives us 3.9. Adding 3.9 to 8.8 gives us 12.7 and subtracting 3.9 from 6.2 gives us 2.3. There are two points outside this range, at 13.1 and 14.9 units per thousand residents.
+
+```{r}
+cat("Median rate:", median(rates.parkspace$Acres.per.thousand.residents), "acres per thousand residents")
+```
+
+### 2. Osteoporosis is a condition in which the bones become brittle due to loss of minerals. To diagnose
+osteoporosis, a central dual-energy x-ray absorptiometry test is performed to measure bone mineral density
+(BMD) at the hip and lumbar spine. BMD is usually reported in a standardized form based on a population of
+healthy young adults (you!). The WHO criterion for osteoporosis is a BMD that is 2.6 standard deviations
+below the mean for young adults. BMD follows a normal distribution. Find the following solutions from
+theoretical probabilities using R functions.
+
+#### a. What percent of healthy young adults have osteoporosis based on the WHO definition?
+
+```{r}
+cat(pnorm(-2.6)*100, "%")
+```
+
+#### b. The WHO defines a BMD score between 1 and 2.6 standard deviations below the young adult mean as
+having low bone mass. What percent of healthy young adults have low bone mass?
+
+```{r}
+cat((pnorm(-1) - pnorm(-2.6))*100, "%")
+```
+
+#### c. Women aged 70 to 79 are no longer young adults. The mean BMD for this group is about -2.1 on the standard (normalized) scale for young adults. Suppose the standard deviation is the same as for young adults. What percent of this older population has osteoporosis?
+
+```{r}
+cat(pnorm(-2.6, mean=-2.1)*100, "%")
+```
+
+### 3. The interquartile range or IQR is defined as the distance between the first and third quartiles of a distribution. For this problem, it will suffice to calculate from theoretical probabilities obtained using R functions.
+
+#### a) What is the value of the IQR for the standard Normal distribution?
+
+```{r}
+IQR(rnorm(100))
+```
+
+#### b) There is a constant c such that IQR = cσ for any Normal distribution N(μ,σ). What is the value of c?
+
+Same as above value from 3a
+
+#### c) The percent of observations that are potential outliers according to the 1.5 x IQR rule is the same for any Normal distribution. What is this percent?
+
+```{r}
+cat(pnorm(-(1.5*1.35+0.67))*2*100, "%")
+```
+

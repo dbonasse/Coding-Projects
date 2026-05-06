@@ -1,0 +1,61 @@
+---
+title: "HS650_HW6"
+output:
+  html_document:
+    df_print: paged
+---
+
+HW 4
+Fall 2025, DSPA (HS650)  
+Name: Dominic Bonasse  
+SID: ####-8820  
+UMich E-mail: dbonasse@umich.edu  
+
+I certify that the following paper represents my own independent work and
+conforms with the guidelines of academic honesty described in the UMich
+student handbook.
+
+```{r setup, include=FALSE} 
+knitr::opts_chunk$set(warning = FALSE, message = FALSE) 
+```
+
+```{r}
+# libraries
+library(igraph)
+```
+
+# 6.1 Network data visualization
+
+```{r, fig.width=8, fig.height=8}
+lesmiserables <- as.matrix(read.table("03_les miserablese_GraphData.txt", sep=" ", stringsAsFactors=TRUE))
+lm_graph <- graph.edgelist(lesmiserables, directed=FALSE)
+plot(lm_graph, vertex.size=0, vertex.label.cex=0.8)
+```
+
+```{r}
+summary(lm_graph)
+```
+U means undirected, N means there is a name attribute, and the following dashes -- mean unweighted and non bipartite. There are 77 nodes and 254 edges. 
+
+```{r}
+print("Degree")
+sort(degree(lm_graph), decreasing=TRUE)
+print("Centrality")
+sort(betweenness(lm_graph), decreasing=TRUE)
+```
+Valjean, Gavroche, Marius, Fantine, Thenardier, and Javert all have lots of edges and are relatively central, indicating their importance. While Myriel is also very central, she has a bit fewer connections than those six. 
+
+```{r, fig.width=8, fig.height=8}
+lm_graph_directed <- graph.edgelist(lesmiserables, directed=TRUE)
+plot(lm_graph_directed, vertex.size=0, vertex.label.cex=0.8, edge.arrow.size=0.5)
+```
+
+```{r}
+print("Centrality")
+sort(betweenness(lm_graph_directed), decreasing=TRUE)
+```
+When the graph is directed, Fantine becomes much more central and Myriel is no longer central at all. This indicates that Myriel's connections are all outgoing and Fantine's connections are mostly incoming. The degree remains unchanged, since all vertices have the same number of connections.
+
+# 6.2 Function Optimization
+
+

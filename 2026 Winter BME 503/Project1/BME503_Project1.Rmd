@@ -1,0 +1,157 @@
+---
+title: "BME 503 Project 1"
+author: "Dominic Bonasse, Keturah Pustay"
+date: "2026-03-29"
+output: html_document
+---
+
+I have neither given nor received unauthorized aid on this examination, nor have I concealed any violations of the Honor Code.
+
+Dominic Bonasse
+
+Keturah Pustay
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message=FALSE)
+```
+
+```{r libraries}
+
+```
+
+```{r data}
+nurs <- read.table("nursing_home_data.txt", header=TRUE)
+```
+
+### 0. Before doing analysis, we will calculate another parameter: unit cost (UC = total patient revenue per patient day). You can create new variables in your dataset by doing something like nurs\$UC = nurs\$PCREV/nurs\$TDAYS. You don’t need to upload anything for this part – just include as part of your R code.
+
+```{r}
+nurs$UC = nurs$PCREV/nurs$TDAYS
+```
+
+### 1. First, we ask you to explore the data trying to understand the characteristics of the data and look for potential outliers. There are lots of data here, so we will restrict ourselves to examining BED, TDAYS, and UC. Identify outliers and potentially bad data points and describe why you think they are outliers or invalid.
+
+```{r}
+boxplot(nurs$BED, main="Boxplot of BED")
+boxplot(nurs$TDAYS, main="Boxplot of TDAYS")
+boxplot(nurs$UC, main="Boxplot of UC")
+
+nurs[nurs$BED > 200 | nurs$TDAYS > 700 | nurs$UC < 30, ]
+```
+
+Indices 1, 26, 30, and 31 appear to be outliers based on the boxplots of BED, TDAYS, and UC, since they are all outside 1.5xIQR. 1 and 26 have more than 200 beds, 26 has more than 700 annual total patient days, and 30 and 31 have unit costs below $30. As a result, we have decided to drop these rows.
+
+```{r}
+nurs <- nurs[-c(1,26,30,31), ]
+```
+
+### 2. What is the mean value of UC and the standard error of this mean? What is its 95% confidence interval for the population mean of UC?
+
+```{r}
+result <- t.test(nurs$UC)
+cat('Mean: $', result$estimate)
+cat('Standard error: $', result$stderr)
+cat('95% confidence interval: $', result$conf.int)
+```
+
+### 3. Examine these 3 variables a bit further. Are the distributions approximately normal? If not, light-tailed, heavy-tailed or skewed? Explain why you would/would not expect these variables to be normally distributed. Comment on any interesting features in these data.
+
+```{r}
+qqnorm(nurs$BED, main='QQ plot of beds')
+qqline(nurs$BED)
+
+qqnorm(nurs$TDAYS, main='QQ plot of TDAYS')
+qqline(nurs$TDAYS)
+
+qqnorm(nurs$UC, main='QQ plot of UC')
+qqline(nurs$UC)
+```
+
+BED and TDAYS look light-tailed and not completely linear near 0 on the theoretical quantiles axis. UC looks mostly normal. Since we took out the outliers, we would expect the light tails to be closer to normal if we had left them in. Otherwise, it makes sense that these distributions are approximately normal.
+
+### 4. One of my colleagues thinks that nurses’ salaries are linearly related to the size of the nursing home (BED), while another thinks it may be related to how busy the nursing home is (TDAYS). Develop linear models for each and determine which is a better predictor and what is your evidence. Examine the residuals from the regression model in these cases. Do you see any patterns or outliers in the residuals? Are the residuals approximately normal?
+
+```{r}
+UCvBED <- lm(UC ~ BED, data=nurs)
+UCvTDAYS <- lm(UC ~ TDAYS, data=nurs)
+
+plot(nurs$BED, nurs$UC, main='lm of UC vs BED fitted over scatter')
+abline(UCvBED)
+plot(nurs$TDAYS, nurs$UC, main='lm of UC vs TDAYS fitted over scatter')
+abline(UCvTDAYS)
+
+summary(UCvBED)$r.squared
+summary(UCvTDAYS)$r.squared
+```
+
+It looks like BED is more correlated with UC than TDAYS is, but they both have poor R^2 values, with UC vs BED having 0.223 and UC vs TDAYS having 0.028.
+
+```{r}
+qqnorm(resid(UCvBED), main='QQ plot of UC vs BED residuals')
+qqline(resid(UCvBED))
+
+qqnorm(resid(UCvTDAYS), main='QQ plot of UC vs TDAYS residuals')
+qqline(resid(UCvTDAYS))
+```
+
+The residuals for both linear models appear mostly normal with few outliers.
+
+### 5. In trying to minimize UC for delivering nursing care, one can examine the factors that influence UC (revenue/patient day). We will examine correlations. Are there variables that are not appropriate for a correlation analysis? Examine the appropriate variables – which has the highest correlation with UC? 
+
+Since UC is calculated from PCREV and TDAYS, these variables are not appropriate for a correlation analysis.
+
+```{r}
+for(i in c(1,2,5,6,7)){
+  cat('\nCorrelation of UC with', names(nurs)[i], cor(nurs$UC, nurs[, i]))
+}
+```
+
+Of the appropriate variables, annual facility expenditures (FEXP) has the highest correlation with UC.
+
+### 6. Some government bureaucrat thinks that UC might be related to a new variable combined expense variable CE = BED*40 + FEXP. Does CE explain more variation in the unit cost data than BED or FEXP alone?
+
+```{r}
+nurs$CE = nurs$BED*40 + nurs$FEXP
+
+UCvFEXP <- lm(UC ~ FEXP, data=nurs)
+UCvCE <- lm(UC ~ CE, data=nurs)
+
+plot(nurs$FEXP, nurs$UC, main='lm of UC vs FEXP fitted over scatter')
+abline(UCvFEXP)
+
+plot(nurs$CE, nurs$UC, main='lm of UC vs CE fitted over scatter')
+abline(UCvCE)
+
+summary(UCvFEXP)$r.squared
+summary(UCvCE)$r.squared
+```
+
+CE does seem to explain more variation than BED or FEXP alone since its regression has a higher R^2, although it still has a pretty low value.
+
+### 7. Compare UC between rural between rural and non-rural nursing homes using a two-sample t-test (t.test in R). State a null and alternate hypothesis and the alpha level, carry out the test, and state your conclusions. Do the same for salaries NSAL, instead of UC.
+
+```{r}
+# H0: no difference in UC between rural and non-rural
+# HA: There is a difference in UC between rural and non-rural
+# alpha = 0.05
+t.test(UC ~ RURAL, data=nurs)$p.value
+
+# H0: no difference in NSAL between rural and non-rural
+# HA: There is a difference in NSAL between rural and non-rural
+# alpha = 0.05
+t.test(NSAL ~ RURAL, data=nurs)$p.value
+```
+
+For UC vs RURAL, we fail to reject the null hypothesis since the p-value 0.254 is greater than alpha 0.05. For NSAL vs RURAL, we reject the null hypothesis and accept the alternative hypothesis that there is a significant difference in NSAL between rural and non-rural nursing homes because the p-value 0.00962 is less than alpha 0.05.
+
+### 8. Suppose you job is randomly select 4 nursing homes to inspect. What is the probability at least 2 will have UC > 55?
+
+```{r}
+# prob that UC > 55
+p <- mean(nurs$UC>55)
+
+# 1 - (probability that more than 1 home will have UC < 55)
+1 - pbinom(1, 4, p)
+```
+
+40.74% chance that at least 2 will have UC > 55

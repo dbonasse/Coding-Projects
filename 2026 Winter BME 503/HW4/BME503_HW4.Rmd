@@ -1,0 +1,133 @@
+---
+title: "BME 503 HW 4"
+author: "Dominic Bonasse"
+date: "2026-03-26"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message=FALSE)
+```
+
+### 1. Can a pretest predict success in a class? 86 students in an introductory statistics class took a pretest at the beginning of the semester. The least-squares regression line for predicting the score y on the final exam from the pretest score x was 𝑦̂ = 14.9 + 0.75𝑥. The standard error of b1 was 0.43.
+
+#### a. Test the null hypothesis that there is no linear relationship between the pretest score and the score on the final exam against the two-sided alternative. Provide your hypotheses, identify the p-value and state your conclusion. Use α = 0.05.
+
+```{r}
+# H0: beta1 = 0
+# HA: beta1 != 0
+
+t_stat <- 0.75/0.43
+2*pt(-t_stat, df=86-2)
+```
+
+0.085 > 0.05, so we fail to reject H0. Insufficient evidence of a linear relationship.
+
+#### b. Would you reject this null hypothesis versus a one-sided alternative that the slope is positive? Provide your hypotheses, identify the p-value and state your conclusion. Use α = 0.05.
+
+```{r}
+# HA: beta1 > 0
+
+pt(t_stat, df=84, lower.tail=FALSE)
+```
+
+0.042 < 0.05, so we reject H0. Sufficient evidence that the slope is positive i.e. final exam score tends to increase with pretest score increase.
+
+### 2. (data file: tornadoes.txt) We have data on the number of tornadoes in the US between 1953 and 2008. This data was analyzed to see if there was a linear trend over time. Many argue that since there are more people in the US, the probability of sighting a tornado has increased over time. Let’s investigate this by including US census count as an additional explanatory variable.
+
+```{r}
+tornadoes <- read.table('tornadoes.txt', header=TRUE)
+```
+
+#### a. For each pair of variables (Tornadoes v. Year, Tornadoes v. Population, Population v. Year; each listed here as the y v. x relationship) do the following:
+
+##### i. Calculate and plot the linear regression line with the data. Give the model equation, p-values for slope and intercept, and r2.
+
+```{r}
+tor.year <- lm(Tornadoes ~ Year, data=tornadoes)
+cat('Equation: y_hat =', coef(tor.year)[1], '+', coef(tor.year)[2], '* x\n')
+s <- summary(tor.year)
+cat('p-val for intercept:', s$coefficients[1,4], '\n')
+cat('p-val for slope:', s$coefficients[2,4], '\n')
+cat('r2:', s$r.squared, '\n')
+plot(tornadoes$Year, tornadoes$Tornadoes)
+abline(tor.year)
+```
+
+```{r}
+tor.pop <- lm(Tornadoes ~ Population, data=tornadoes)
+cat('Equation: y_hat =', coef(tor.pop)[1], '+', coef(tor.pop)[2], '* x\n')
+s <- summary(tor.pop)
+cat('p-val for intercept:', s$coefficients[1,4], '\n')
+cat('p-val for slope:', s$coefficients[2,4], '\n')
+cat('r2:', s$r.squared, '\n')
+plot(tornadoes$Population, tornadoes$Tornadoes)
+abline(tor.pop)
+```
+
+```{r}
+pop.year <- lm(Population ~ Year, data=tornadoes)
+cat('Equation: y_hat =', coef(pop.year)[1], '+', coef(pop.year)[2], '* x\n')
+s <- summary(pop.year)
+cat('p-val for intercept:', s$coefficients[1,4], '\n')
+cat('p-val for slope:', s$coefficients[2,4], '\n')
+cat('r2:', s$r.squared, '\n')
+plot(tornadoes$Year, tornadoes$Population)
+abline(pop.year)
+```
+
+##### ii. Plot the residuals against the explanatory variable and with a Normal QQ plot.
+
+```{r}
+plot(tornadoes$Year, resid(tor.year))
+plot(tornadoes$Pop, resid(tor.pop))
+plot(tornadoes$Year, resid(pop.year))
+
+qqnorm(resid(tor.year))
+qqline(resid(tor.year))
+qqnorm(resid(tor.pop))
+qqline(resid(tor.pop))
+qqnorm(resid(pop.year))
+qqline(resid(pop.year))
+```
+
+##### iii. Briefly discuss whether the residuals are approximately Normal.
+
+Tornadoes vs year and tornadoes vs pop appear largely normal, but pop vs year appears nonlinear.
+
+##### iv. Briefly summarize your results by describing the quality of each linear regression with 1-3 sentences apiece.
+
+Tornadoes vs year: There is a strong positive linear association between year and tornado counts, with slope=14.8, p=4e-14 and r2=0.6553.
+
+Tornadoes vs population: Slightly positive linear association between population and tornado counts, with slope=0.006, p=1.4e-14, and r2=0.6691.
+
+Population vs year: Extremely linear positive trend, r2=0.9962.
+
+#### b. Perform multiple regression using both year and population count as explanatory variables. Tornadoes is the response variable.
+
+##### i. Provide the fitted model.
+
+```{r}
+multi <- lm(Tornadoes ~ Year + Population, data=tornadoes)
+coef(multi)
+```
+
+##### ii. Plot the residuals from the model and check them for Normality by plotting them against the explanatory variables (one plot for each variable). Also plot the residuals in a Normal QQ plot. What do you conclude?
+
+```{r}
+plot(tornadoes$Year, resid(multi))
+plot(tornadoes$Population, resid(multi))
+
+qqnorm(resid(multi))
+qqline(resid(multi))
+```
+
+##### iii. Test the hypothesis that there is a linear increase in tornadoes over time. State the null and alternative hypotheses, test statistic, and p-value. What do you conclude?
+
+```{r}
+# H0: beta_year = 0
+# HA: beta_year > 0 (tornadoes increase over time)
+summary(multi)
+```
+
+The test statistic t for Year is -1.465. The two-sided p-value is 0.1489. The one-sided p-value is 1-0.1489/2 = 0.9256, which is greater than 0.05, meaning we fail to reject H0. There is no evidence that tornadoes increase over time.

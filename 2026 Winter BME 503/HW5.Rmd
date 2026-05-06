@@ -1,0 +1,74 @@
+---
+title: "BME503vHW5"
+author: "Dominic Bonasse"
+date: "2026-04-08"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message=FALSE)
+```
+
+### 1. A neural engineering company developed penetrating microelectrodes of two different geometries for inserting into peripheral nerves through the thick epineurium. To test the insertion robustness of these two electrodes, versions A and B, a study was conducted in which each type were inserted into the sciatic nerve of rats. Independent studies were conducted for each electrode. The results of the study are provided in the following table.
+
+Number of Microelectrodes Tested: Version A = 400, Version B = 360
+
+Number of Successful Insertions: Version A = 270, Version B = 216
+
+#### a. What is the estimate of the difference between the true proportion of electrodes successfully inserted for the two versions?
+
+```{r}
+p_A <- 270/400
+p_B <- 216/360
+diff <- abs(p_A - p_B)
+diff
+```
+
+#### b. What is the standard error of the estimated difference?
+
+```{r}
+p_pool <- (270+216) / (360+400)
+se <- sqrt(p_pool*(1-p_pool)*(1/360+1/400))
+se
+```
+
+#### c. To test the hypotheses: H0: pA – pB <= 0 against Ha: pA – pB > 0, what is the value of the test statistic?
+
+```{r}
+z <- diff/se
+z
+```
+
+#### d. What is the p-value of the test and the conclusion the company can reach as a result? Use α = 0.05.
+
+```{r}
+1 - pnorm(z)
+```
+Since 0.016 < 0.05, we reject the null hypothesis and conclude that version A has a higher successful insertion rate than version B.
+
+### 2. Does petri dish material affect cellular growth? Two dish materials were selected and a specific type of cell was cultured in the same medium across sets of dishes. The cells were characterized as to whether they had above average, average, or below average growth based on the dish material. The following table summarizes the counts of cells for each growth group for each dish material.
+
+Material A: Above average = 49, Average = 50, Below average = 30, Total = 129
+
+Material B: Above average = 26, Average = 78, Below average = 81, Total = 185
+
+#### a. What is the null hypothesis?
+
+The distribution of above average, average, and below average growth in cells will be the same for both materials.
+
+#### b. Under the null hypothesis, what is the expected number of cells with above average growth who were in dishes with material A?
+
+```{r}
+129*(49+26)/(129+185)
+```
+
+#### c. What is the numerical value of the chi-square statistic for this table and the corresponding degrees of freedom?
+
+```{r}
+obs <- matrix(c(49, 50, 30, 26, 78, 81), nrow=2, byrow=TRUE)
+chisq.test(obs, correct=FALSE)
+```
+
+#### d. For an α of 0.01, what can you conclude?
+
+Since our p-value is 1e-6, which is less than 0.01, we can conclude that 

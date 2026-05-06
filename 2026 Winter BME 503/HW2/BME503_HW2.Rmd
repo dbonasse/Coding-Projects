@@ -1,0 +1,209 @@
+---
+title: "BME503_HW2"
+author: "Dominic Bonasse"
+date: "2026-02-11"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r libraries, message=FALSE}
+library(plotly)
+```
+
+### 1. Conditional Probabilities: A tine test is a common method to determine if a person has been exposed to tuberculosis. Approximately 3.5% of people in the US have been exposed. Using the tine test, 91.5% of people who have been exposed test positive, and 96.6% of those not exposed test negative. For a random individual:
+
+#### a. What is the probability that the person tests positive and has been exposed to tuberculosis?
+
+```{r}
+truePos1 <- 0.035*0.915
+cat('Probability:', truePos1)
+```
+
+#### b. What is the probability that the person tests positive?
+
+```{r}
+# Pct. not exposed * chance not exposed tests pos
+falsePos1 <- (1-0.035)*(1-0.966)
+totPos1 <- truePos1+falsePos1
+cat('Probability:', totPos1)
+```
+
+#### c. Suppose the test is positive. What is the probability that the person has actually been exposed?
+
+```{r}
+cat('Probability:', truePos1/totPos1)
+```
+
+### 2. Suppose a disease affects 3% of the population and a diagnostic test has these characteristics:
+
+Probability of a positive test for individuals with the disease = 0.985
+
+Probability of a positive test for individuals with no disease = 0.010
+
+#### a. Calculate the specificity of the test.
+
+Specificity is the rate of true negatives, which is (1-0.01) = 0.99
+
+#### b. Calculate the sensitivity of the test.
+
+Sensitivity is the rate of true positives, which is 0.985
+
+#### c. What is the probability that a person with the disease will falsely receive a negative test result?
+
+1-0.985 = 0.015
+
+#### d. What is the probability that a person without the disease will falsely receive a positive test result?
+
+1-0.99 = 0.01
+
+#### e. If a person has a positive test, what is the probability that they actually have the disease?
+
+```{r}
+truePos2 <- 0.985*0.03
+falsePos2 <- 0.01*0.97
+PPV <- truePos2/(truePos2+falsePos2)
+cat('PPV:', PPV)
+```
+
+#### f. What is the term to describe the value in part (e)?
+
+Positive predictive value (PPV)
+
+#### g. Calculate the negative predictive value of the test.
+
+```{r}
+trueNeg2 <- 0.97*0.99
+falseNeg2 <- 0.03*0.015
+NPV <- trueNeg2/(trueNeg2+falseNeg2)
+cat('NPV:', NPV)
+```
+
+### 3. Due to the seriousness of tuberculosis (TB), people will be followed up with chest x-rays. In order to assess the error rate in reading x-rays, a controlled study was done involving people with and without TB. Here, +XR means the technician concluded the person has TB on the basis of the x-ray and –XR means the technician thinks they are negative for TB.
+
+no TB +XR: 20
+
+TB +XR: 30
+
+no TB -XR: 980
+
+TB -XR: 20
+
+#### a. Determine P(TB | +XR)
+
+```{r}
+# TB&XR / totXR
+cat('Cond. probability:', 30/(30+20))
+```
+
+#### b. Determine P(No TB | -XR)
+
+```{r}
+# noTB&noXR / totnoXR
+cat('Cond. probability:', 980/(980+20))
+```
+
+#### c. Determine P(+XR | No TB)
+
+```{r}
+# noTB&XR / totnoTB
+cat('Cond. probability:', 20/(980+20))
+```
+
+#### d. What is the specificity of the x-ray diagnostic test?
+
+Specificity = P(noTB | -XR) = 0.98
+
+#### e. What is the sensitivity of the x-ray diagnostic test?
+
+Sensitivity = P(TB | +XR) = 0.6
+
+### 4. Suppose you are treating mice with a drug that becomes lethal at 2.5 mg/ml. The therapeutic response f(y) increases linearly with dose y up to 1 mg/ml and then levels off between 1 and 2.5 mg/ml. The pdf for the therapeutic response can be expressed as f(y) below.
+
+f(y):
+
+0.5y for 0 ≤ y < 1 mg/ml
+
+0.5 for 1 ≤ y ≤ 2.5 mg/ml
+
+0 otherwise
+
+#### a. Briefly explain why f(y) is a valid probability density function (two reasons).
+
+Its total probability sums to 1 and it is positive everywhere.
+
+#### b. Find the equation(s) (by hand or other means) for and plot (in R) the cumulative distribution function F(y), showing values within and outside the defined range.
+
+CDF is integration of PDF, so:
+
+0 for y < 0
+
+0.25y^2 for 0 ≤ y < 1 mg/ml
+
+0.5y-0.25 for 1 ≤ y ≤ 2.5 mg/ml
+
+1 for y > 0
+
+```{r}
+yseq <- seq(-0.2, 2.7, 0.02)
+cdf <- Vectorize(function(y){
+  if (y < 0) {f=0}
+  else if (0<=y && y<1) {f=0.25*(y^2)} 
+  else if (1<=y && y<=2.5) {f=0.5*y-0.25} 
+  else {f=1}
+  return (f)
+  })
+fy <- cdf(yseq)
+plot_ly(x=~yseq, y=~fy, type='scatter', mode='lines')
+```
+
+#### c. Find with R code P(0 ≤ y ≤ 1 mg/ml)
+
+```{r}
+fun2 <- function(y){0.5*y}
+integrate(fun2, lower=0, upper=1)$value
+```
+
+#### d. Find with R code P(0.5 mg/ml ≤ y ≤ 2 mg/ml)
+
+```{r}
+fun3 <- function(y){0.5*y}
+fun4 <- function(y){0.5*y^0}
+integrate(fun3, lower=0.5, upper=1)$value + integrate(fun4, lower=1, upper=2)$value
+```
+
+### 5. Your commute to your research lab is Normally distributed with an average of 18.3 minutes and a standard deviation of 6.7 minutes.
+
+#### a. What is the probability that on a randomly selected day your commute will be shorter than 10 minutes?
+
+```{r}
+pnorm(10, 18.3, 6.7)
+```
+
+#### b. What is the probability that your commute on a randomly selected day will take between 14 and 18 minutes?
+
+```{r}
+pnorm(18, 18.3, 6.7) - pnorm(14, 18.3, 6.7)
+```
+
+#### c. Suppose you are sitting in traffic and your commute time is already 20 minutes. What is the probability that you will arrive at the lab in less than 25 minutes?
+
+```{r}
+# Less than 25 given greater than or equal to 20
+(pnorm(25, 18.3, 6.7) - pnorm(20, 18.3, 6.7)) / (1 - pnorm(20, 18.3, 6.7))
+```
+
+#### d. Suppose you are sitting in traffic and your commute time is already 20 minutes. What is the probability that you will arrive at the lab in more than 25 minutes?
+
+```{r}
+# Greater than 25 given greater than or equal to 20
+(1 - pnorm(25, 18.3, 6.7)) / (1 - pnorm(20, 18.3, 6.7))
+```
+
+#### e. Suppose each day’s commute is independent of one another. What is the probability that your commute will be longer than 20 minutes for 3 consecutive days?
+
+```{r}
+(1 - pnorm(20, 18.3, 6.7))^3
+```

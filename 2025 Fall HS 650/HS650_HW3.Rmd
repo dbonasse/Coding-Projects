@@ -1,0 +1,191 @@
+---
+title: "HS650_HW3"
+output:
+  html_document:
+    df_print: paged
+---
+
+HW 3
+Fall 2025, DSPA (HS650)  
+Name: Dominic Bonasse  
+SID: ####-8820  
+UMich E-mail: dbonasse@umich.edu  
+
+I certify that the following paper represents my own independent work and
+conforms with the guidelines of academic honesty described in the UMich
+student handbook.
+
+```{r}
+library(plotly)
+library(moments)
+library(Rtsne)
+library(umap)
+library(rvest)
+```
+
+# 3.1 Probability distributions
+Complete the following tasks for each of the probability distributions below:
+| Weibull(1,5) 									
+| Uniform(-13,100) 									
+| Student's t (df=3) 									
+| Cauchy 									
+| Negative Binomial(8, 0.3) 									
+| Chi-Square (df=7) 									
+| Poisson (9)
+Generate plots of the density, CDF, and the quantile (inverse-CDF) functions 
+Report the first 4 moments (mean, variance, skewness, kurtosis)
+Complete the discrete probability distributions table below. The cell values in the table represent the values of the quantile function for the corresponding p-value (column) and distribution (row).
+```{r}
+weibull <- rweibull(200,1,5)
+uniform <- runif(200,-13,100)
+students <- rt(200,3)
+cauchy <- rcauchy(200)
+nbinom <- rnbinom(200,8,0.3)
+chisq <- rchisq(200,7)
+poisson <- rpois(200,9)
+dists = list(weibull,uniform,students,cauchy,nbinom,chisq,poisson)
+distNames = c("Weibull","Uniform","Students","Cauchy","Negative Binomial","Chisq","Poisson")
+
+par(mfrow=c(2,4))
+for(i in 1:7){
+  plot(dists[[i]], dnorm(dists[[i]]), main=paste(distNames[i],"Density"))
+}
+```
+```{r}
+par(mfrow=c(2,4))
+for(i in 1:7){
+  plot(dists[[i]], dnorm(dists[[i]]), main=paste(distNames[i],"CDF"))
+}
+```
+```{r}
+par(mfrow=c(2,4))
+for(i in 1:7){
+  qqnorm(dists[[i]], main=paste(distNames[i],"QQ"))
+}
+```
+```{r}
+moments = data.frame(
+  Mean = c(mean(weibull),mean(uniform),mean(students),mean(cauchy),mean(nbinom),mean(chisq),mean(poisson)),
+  Variance = c(var(weibull),var(uniform),var(students),var(cauchy),var(nbinom),var(chisq),var(poisson)),
+  Skewness = c(skewness(weibull),skewness(uniform),skewness(students),skewness(cauchy),skewness(nbinom),skewness(chisq),skewness(poisson)),
+  Kurtosis = c(kurtosis(weibull),kurtosis(uniform),kurtosis(students),kurtosis(cauchy),kurtosis(nbinom),kurtosis(chisq),kurtosis(poisson)),
+  row.names=distNames
+)
+moments
+```
+```{r}
+probs <- matrix(nrow=9,ncol=7)
+for(i in 1:9){
+  probs[i,] <- c(
+    qweibull(i/10,5),
+    qunif(i/10,-13,100),
+    qt(i/10,3),
+    qcauchy(i/10),
+    qnbinom(i/10,8,0.3),
+    qchisq(i/10,7),
+    qpois(i/10,9)
+  )
+rownames(probs) <- c("p=0.1","p=0.2","p=0.3","p=0.4","p=0.5","p=0.6","p=0.7","p=0.8","p=0.9")
+colnames(probs) <- distNames
+}
+probs
+```
+
+# 3.2 Matrix Equation Solution
+Use R to solve the following system of (4) linear equations, then validate your solution.
+6x + 3y - 3z + w = 2
+7x + y + 2z + 2w = 5
+5x + 3y - 3z + w = 3
+-6x - 2y + 3z = 6
+```{r}
+A <- matrix(c(
+    6,3,-3,1,
+    7,1,2,2,
+    5,3,-3,1,
+    -6,-2,3,0
+    ),
+    nrow=4
+  )
+
+b <- c(2,5,3,6)
+
+solve(A,b)
+```
+the above results are for x, y, z, w, respectively
+
+# 3.3 Dimensionality Reduction
+Use PCA, t-SNE, and UMAP to visualize (2D and 3D), analyze, and interpret the Autism Dataset (ABIDE, Case-Study #17, ABIDE_Aggregated_Data.csv). To avoid various complexities, focus on a subset of the features including some of the demographics variables (researchGroup, subjectSex, Dx_Category, subjectAge, weightKg, handedness, iq) and 300-500 of the derived neuroimaging biomarkers (L_superior_frontal_gyrus, ..., brainstem  +   volume_3rd-Ventricle, ..., curv_ind_rh_V2). The outcome "researchGroup" should only be used to label the lower-dimensional projections to see if there is clear separation of clinical phenotypes in the projection space, and not be used in the actual dimensionality reduction or as a model-based predictive covariate.
+```{r}
+autismFull <- read.csv("ABIDE_Aggregated_Data.csv")
+```
+```{r}
+# weightKg col is all 0 so I'm not including that
+demographics <- c("researchGroup","subjectSex","Dx_Category","subjectAge","handedness","iq")
+autism <- autismFull[append(demographics, colnames(autismFull[,40:500]))]
+
+# drop entirely na columns
+autism <- autism[,colSums(!is.na(autism))>0]
+
+# drop rows with at least one na
+autism <- na.omit(autism)
+
+# handedness column is very incomplete, drop rows without data or with value -9999
+autism <- autism[!(autism$handedness==-9999 | autism$handedness==""),]
+
+# change Mixed handedness to Ambi
+autism$handedness[autism$handedness=="Mixed"] <- "Ambi"
+head(autism)
+```
+```{r}
+# enumerate non-numeric columns and drop researchGroup, Dx_Category
+autismNumeric <- autism[!names(autism)%in%c("researchGroup","Dx_Category")]
+nonNumericCols <- names(autismNumeric)[!sapply(autismNumeric,is.numeric)]
+for(col in nonNumericCols){
+  autismNumeric[[col]] <- as.integer(as.factor(autism[[col]]))
+}
+head(autismNumeric)
+```
+```{r}
+autismPCA <- prcomp(as.matrix(autismNumeric),center=TRUE)
+scores <- autismPCA$x
+plot_ly(x=~scores[,1],y=~scores[,2],type="scatter",mode="markers",color=~autism[["researchGroup"]])
+```
+```{r}
+plot_ly(x=~scores[,1],y=~scores[,2],z=~scores[,3],type="scatter3d",mode="markers",color=~autism[["researchGroup"]])
+```
+I don't see any separation I think I did this wrong
+```{r}
+set.seed(42)
+autismTSNE <- Rtsne(autismNumeric,dims=2,perplexity=30,verbose=TRUE,max_iter=500)
+plot_ly(x=~autismTSNE$Y[,1],y=~autismTSNE$Y[,2],type="scatter",mode="markers",color=~autism[["researchGroup"]])
+```
+```{r}
+autismTSNE2 <- Rtsne(autismNumeric,dims=3,perplexity=30,verbose=TRUE,max_iter=500)
+plot_ly(x=~autismTSNE2$Y[,1],y=~autismTSNE2$Y[,2],z=~autismTSNE2$Y[,3],type="scatter3d",mode="markers",color=~autism[["researchGroup"]])
+```
+```{r}
+autismUMAP <- umap(autismNumeric)
+plot_ly(x=~autismUMAP$layout[,1],y=~autismUMAP$layout[,2],type="scatter",mode="markers",color=~autism[["researchGroup"]])
+```
+```{r}
+customSettings <- umap.defaults
+customSettings$n_components = 3
+autismUMAP2 <- umap(autismNumeric,config=customSettings)
+plot_ly(x=~autismUMAP2$layout[,1],y=~autismUMAP2$layout[,2],z=~autismUMAP2$layout[,3],type="scatter3d",mode="marker",color=~autism[["researchGroup"]])
+```
+I don't really know what's going on with these ones.
+
+# 3.4 Least Squares Estimation
+Use the SOCR Knee Pain dataset, extract the LF = Left-Front locations (x,y), and fit in a linear model for vertical location (y) in terms of the horizontal location (x). Display the linear model on top of the scatter plot of the paired data.
+```{r}
+kneepain <- html_table(html_nodes(read_html("https://wiki.socr.umich.edu/index.php/SOCR_Data_KneePainData_041409#Data_Table"),"table")[[2]])
+head(kneepain)
+```
+```{r}
+# only want rows where view is LF, which makes col 3 redundant
+kneepainLF <- kneepain[kneepain$View=="LF",-3]
+
+kneepainLM <- lm(Y~x,data=kneepainLF)
+plot(kneepainLM)
+```
+

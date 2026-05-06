@@ -1,0 +1,238 @@
+---
+title: "HS650_HW2"
+output:
+  html_document:
+    df_print: paged
+---
+# Header
+HW 2
+Fall 2025, DSPA (HS650)  
+Name: Dominic Bonasse  
+SID: ####-8820  
+UMich E-mail: dbonasse@umich.edu  
+
+I certify that the following paper represents my own independent work and
+conforms with the guidelines of academic honesty described in the UMich
+student handbook.
+
+# Problem 2.1
+For each of the two case-studies below, load the data, generate summary statistics for all features, plot some of the features using plot_ly() histograms, box plots, density plots, etc., as appropriate, and save the summaries locally as tab-delimited text files
+```{r}
+library(rvest)
+
+# Traumatic Brain Injury (TBI) Demographics and Clinical Data
+TBI_DaCD_URL <- read_html("https://wiki.socr.umich.edu/index.php/SOCR_Data_N46_TBI_ROI_Volumes#Demographic_and_Clinical_Data") # read HTML site from URL
+TBI_DaCD_Data <- html_table(html_nodes(TBI_DaCD_URL, "table")[[1]]) # load first table from HTML
+colnames(TBI_DaCD_Data) <- TBI_DaCD_Data[1, ] # replace column names with correct ones
+TBI_DaCD_Data <- TBI_DaCD_Data[-1, ] # remove first row which contained column names
+TBI_DaCD_Data[] <- lapply(TBI_DaCD_Data, as.integer) # data are chars for some reason, convert to int
+
+TBI_DaCD_summary <- summary(TBI_DaCD_Data)
+save(TBI_DaCD_summary, file="TBI_DaCD_summary.tsv")
+TBI_DaCD_summary
+
+```
+```{r}
+library(plotly)
+plot1 <- plot_ly(x=TBI_DaCD_Data$age, type="histogram", name="Age Histogram")
+plot2 <- plot_ly(x=TBI_DaCD_Data$max.hr, type="box", name="Max HR Boxplot") # somebody has a negative HR
+fig <- subplot(plot1, plot2)
+fig
+```
+```{r}
+Acute_TBI_URL <- read_html("https://wiki.socr.umich.edu/index.php/SOCR_Data_N46_TBI_ROI_Volumes#Acute_State_Neuroimaging_Data")
+Acute_TBI_Data <- html_table(html_nodes(Acute_TBI_URL, "table")[[2]])
+Acute_TBI_Summary <- summary(Acute_TBI_Data)
+save(Acute_TBI_Summary, file="Acute_TBI_Summary.tsv")
+Acute_TBI_Summary
+```
+```{r}
+plot1 <- plot_ly(x=Acute_TBI_Data$TBV, type="histogram", nbinsx=20, name="TBV Histogram")
+plot2 <- plot_ly(x=density(Acute_TBI_Data$GM)$x, y=density(Acute_TBI_Data$GM)$y, type="scatter", 
+                 mode="lines", opacity=0.1, fill="tozeroy", name="GM Density")
+fig <- subplot(plot1, plot2)
+fig
+```
+
+# Problem 2.2
+Use the above TBI data to explore some bivariate relations (e.g. bivariate plot, correlation, table, crosstable etc.)
+Use DSPA Case-Study 7 to show the relations between temperature and time. [Hint: use plot_ly()]. 
+```{r}
+plot3 = plot_ly(x=Acute_TBI_Data$GM, y=Acute_TBI_Data$WM, type="scatter", title="GM vs. WM")
+plot3
+
+```
+```{r}
+cat("Correlation between GM and WM:",cor(x=Acute_TBI_Data$GM, y=Acute_TBI_Data$WM))
+```
+```{r}
+DSPA_CS_7 <- read.csv(file="07_UMich_AnnArbor_MI_TempPrecipitation_HistData_1900_2015.csv")
+DSPA_CS_7_long <- reshape(DSPA_CS_7, 
+                          varying=names(DSPA_CS_7)[-1], # all cols besides year
+                          v.names="Temperature",
+                          timevar = "Month",
+                          times = names(DSPA_CS_7)[-1],
+                          idvar = "Year",
+                          direction = "long")
+DSPA_CS_7_long$Month <- factor(DSPA_CS_7_long$Month,
+                        levels = c("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Sep", "Oct", "Nov", "Dec"))
+                          
+plot_ly(x=DSPA_CS_7_long$Month, y=DSPA_CS_7_long$Temperature, type="scatter")
+```
+
+# Problem 2.3
+Introduce (artificially) some missing data in the Knee Pain dataset, impute the missing values and examine the differences between the original incomplete and the imputed datasets.
+```{r}
+knee_URL <- read_html("https://wiki.socr.umich.edu/index.php/SOCR_Data_KneePainData_041409")
+knee_Data <- html_table(html_nodes(knee_URL, "table")[[2]])
+knee_Data$x <- as.double(knee_Data$x)
+knee_Data$Y <- as.double(knee_Data$Y)
+for (i in 1:length(unique(knee_Data$View))) {
+  knee_Data$View[knee_Data$View == unique(knee_Data$View)[i]] <- i
+} # Enumerate column of strings
+knee_Data$View <- as.double(knee_Data$View)
+
+knee_Data_Original <- knee_Data
+
+# Introduce missing values (MCAR)
+library(e1071)
+rand.miss <- e1071::rdiscrete(200, probs = rep(1, length(knee_Data$x)), values = 1:length(knee_Data$x))
+knee_Data$x[rand.miss] <- NA
+rand.miss <- e1071::rdiscrete(200, probs = rep(1, length(knee_Data$Y)), values = 1:length(knee_Data$Y))
+knee_Data$Y[rand.miss] <- NA
+rand.miss <- e1071::rdiscrete(200, probs = rep(1, length(knee_Data$View)), values = 1:length(knee_Data$View))
+knee_Data$View[rand.miss] <- NA
+
+# Using EM Imputation Algorithm from class
+EM_algorithm <- function(x, tol = 0.001) {
+  
+  # Boolean matrix of missing value locations
+  missvals <- is.na(x)
+  
+  # Initialize matrices for the iterative process.
+  new.impute <- x
+  old.impute <- x
+  
+  # Set up iteration counter and convergence flag.
+  count.iter <- 1
+  reach.tol <- 0
+  
+  # Initial parameter estimation (theta_0):
+  # Calculate the initial covariance matrix and mean vector using only complete cases (listwise deletion).
+  # This provides a starting point for the algorithm.
+  sigma <- as.matrix(var(na.exclude(x)))
+  mean.vec <- as.matrix(apply(na.exclude(x), 2, mean))
+  
+  # --- ITERATION LOOP (E and M Steps) ---
+  while (reach.tol != 1) {
+    
+    # --- EXPECTATION (E) STEP ---
+    # Iterate through each row of the dataset to fill in missing values.
+    for (i in 1:nrow(x)) {
+      # Identify which columns are missing for the current row `i`.
+      pick.miss <- missvals[i, ]
+      
+      # Only perform imputation if there are missing values in this row AND there is at least one value.
+      if (sum(pick.miss) > 0 && sum(!pick.miss) > 0) {
+        
+        # Partition the covariance matrix and mean vector into observed and missing parts for row `i`.
+        # `!pick.miss` corresponds to the observed part (oo).
+        # `pick.miss` corresponds to the missing part (mis).
+        
+        # Calculate the inverse of the observed portion of the covariance matrix (Sigma_oo^-1).
+        # A small tolerance is added for numerical stability.
+        inv.S <- solve(sigma[!pick.miss, !pick.miss], tol = 1e-40)
+        
+        # Estimate the missing values based on the conditional expectation formula:
+        # E(Y|X) = mu_mis + Sigma_mo * Sigma_oo^-1 * (X_obs - mu_obs)
+        # where Y are the missing values and X are the observed values for that case.
+        new.impute[i, pick.miss] <- as.list(mean.vec[pick.miss] +            # mu_mis
+          sigma[pick.miss, !pick.miss] %*% inv.S %*%                 # Sigma_mo * Sigma_oo^-1
+          (t(new.impute[i, !pick.miss]) - mean.vec[!pick.miss]))      # (X_obs - mu_obs)
+      }
+    }
+    
+    # --- MAXIMIZATION (M) STEP ---
+    # After filling in the missing values for this iteration, re-estimate the parameters
+    # (mean vector and covariance matrix) using the now-complete dataset.
+    # These new parameters will be used in the next E-step.
+    
+    # Update the covariance matrix (Sigma^(t+1)).
+    sigma <- var(new.impute)
+    # Update the mean vector (mu^(t+1)).
+    mean.vec <- as.matrix(apply(new.impute, 2, mean))
+    
+    # --- CONVERGENCE CHECK ---
+    # Starting from the second iteration, check if the imputed values have stabilized.
+    if (count.iter > 1) {
+      # Assume tolerance is reached until a value proves otherwise.
+      reach.tol <- 1 
+      # Compare the newly imputed matrix with the one from the previous iteration.
+      # Note: A more efficient check would be `max(abs(old.impute - new.impute), na.rm = TRUE) < tol`.
+      # The current loop checks every single cell individually.
+      if (max(abs(old.impute - new.impute), na.rm = TRUE) > tol) {
+        reach.tol <- 0 # If any change is larger than the tolerance, continue iterating.
+      }
+    }
+    
+    # Prepare for the next iteration.
+    count.iter <- count.iter + 1
+    old.impute <- new.impute
+  }
+  
+  # Return the final imputed dataset once convergence is achieved.
+  return(new.impute)
+}
+
+knee_Data_Imputed <- EM_algorithm(knee_Data)
+```
+
+```{r}
+summary(knee_Data_Original)
+```
+```{r}
+summary(knee_Data_Imputed)
+```
+
+# Problem 2.4
+Generate a surface plot for the (RF) Knee Pain data illustrating the 2D distribution of locations of the patient reported knee pain (use plot_ly and kernel density estimation).
+
+```{r}
+knee_URL <- read_html("https://wiki.socr.umich.edu/index.php/SOCR_Data_KneePainData_041409")
+knee_Data <- html_table(html_nodes(knee_URL, "table")[[2]])
+knee_Data_RF <- knee_Data[knee_Data$View == "RF", ]
+
+library(MASS)
+
+kd <- with(knee_Data_RF, kde2d(knee_Data_RF$x, knee_Data_RF$Y, n=50))
+with(kd, plot_ly(x=x, y=y, z=z, type="surface"))
+```
+
+# Problem 2.5
+Rebalance the groups of ALS (training data) patients according ALSFRS_Total_max > 37 vs. ALSFRS_Total_max < 37 using synthetic minority oversampling (SMOTE) and confirm approximately equal cohort sizes. [Hint: table(ALS.train$ALSFRS_Total_max <= 37) # FALSE  TRUE  # 257  1966]
+
+```{r}
+ALS_Data <- read.csv("ALS_TrainingData_2223.csv")
+
+# Can't figure out how to get the unbalanced package on this version of R, using smotefamily instead
+library(smotefamily)
+
+# Group classifications
+ALS_Data$group <- as.factor(ifelse(ALS_Data$ALSFRS_Total_max <= 37, "majority", "minority"))
+table(ALS_Data$group)
+```
+We can see the groups are imbalanced
+
+```{r}
+smote_result <- SMOTE(
+  X = ALS_Data[ , names(ALS_Data) != "group"],
+  target = ALS_Data$group,
+  K = 5,
+  dup_size = 0 # dup_size=0 means make exactly as many as needed for balance
+)
+balanced <- smote_result$data
+balanced$class <- as.factor(balanced$class)
+
+table(balanced$class)
+```
+Looks like it synthesized a lot of new rows for minority which is good I think
